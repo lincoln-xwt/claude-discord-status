@@ -26,7 +26,7 @@ In Safari, open the [Discord Developer Portal](https://discord.com/developers/ap
 1. Tap **New Application** and give it any name, such as `My Coding Status`. Discord may refuse `Claude Code`. The card sends its own title, so the app's name doesn't need to match.
 2. On the **OAuth2** page, turn on **Public Client** and save.
 3. Under **Discord Social SDK**, open **Getting Started**, then fill in and submit the form. This lets the app set a status.
-4. On **General Information**, copy the **Application ID**. You can also upload a picture there as the app icon, such as [icon.png](icon.png) from this repo.
+4. On **General Information**, copy the **Application ID**.
 
 The Application ID isn't a secret. You never need to share a password, a token or the client secret.
 
@@ -61,7 +61,7 @@ Without systemd, run `node src/cli.mjs link YOUR_APPLICATION_ID` once, then keep
 
 - **Words on the card:** edit `src/card.mjs`.
 - **Time before it hides:** the card goes away after 10 idle minutes. Set `IDLE_MINUTES` to change that.
-- **Picture:** set `CARD_IMAGE` to an `https://` image address. Otherwise the app's icon is used.
+- **Picture:** set `CARD_IMAGE` to an `https://` image address. Otherwise it uses [icon.png](icon.png).
 
 Restart it afterwards with `sudo systemctl restart claude-discord-status`. To set the two options, use `sudo systemctl edit claude-discord-status` and add, for example:
 
