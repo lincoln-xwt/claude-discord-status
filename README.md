@@ -23,7 +23,7 @@ It sees Claude Code on the machine it's installed on. It can't see the Claude ch
 
 In Safari, open the [Discord Developer Portal](https://discord.com/developers/applications). If the page looks cramped, use **Request Desktop Website**.
 
-1. Tap **New Application** and name it `Claude Code`.
+1. Tap **New Application** and give it any name, such as `My Coding Status`. Discord may refuse `Claude Code`. The card sends its own title, so the app's name doesn't need to match.
 2. On the **OAuth2** page, turn on **Public Client** and save.
 3. Under **Discord Social SDK**, open **Getting Started**, then fill in and submit the form. This lets the app set a status.
 4. On **General Information**, copy the **Application ID**. You can also upload a picture there as the app icon, such as [icon.png](icon.png) from this repo.
