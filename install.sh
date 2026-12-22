@@ -6,6 +6,8 @@
 set -euo pipefail
 name=claude-discord-status
 unit=/etc/systemd/system/$name.service
+# Logged in as root there may be no sudo, and none is needed.
+if [ "$(id -u)" -eq 0 ]; then sudo() { "$@"; }; fi
 
 if [ "${1:-}" = remove ]; then
   sudo systemctl disable --now $name || true
@@ -16,7 +18,7 @@ if [ "${1:-}" = remove ]; then
 fi
 
 command -v systemctl >/dev/null || { echo "This installer needs Linux with systemd. Elsewhere, use: node src/cli.mjs link, then node src/cli.mjs run" >&2; exit 1; }
-[ "$(id -u)" -ne 0 ] || { echo "Run this as your normal user, not root." >&2; exit 1; }
+[ -z "${SUDO_USER:-}" ] || { echo "Run this without sudo. It asks for your password when it needs to." >&2; exit 1; }
 dir=$(cd "$(dirname "$0")" && pwd)
 node=$(command -v node) || { echo "Node.js 22 or newer is needed." >&2; exit 1; }
 "$node" -e 'process.exit(parseInt(process.versions.node) < 22 ? 1 : 0)' || { echo "Node.js 22 or newer is needed; this is $("$node" -v)." >&2; exit 1; }
