@@ -3,9 +3,11 @@
 Shows on **your own Discord profile** when you're coding with Claude Code:
 
 > **Playing Claude Code**
-> ⚡ Cooking…
-> with Claude Opus 5.6
+> ⚡ Cooking… with Opus 5.6
+> 🔥 3-day streak · 2h 10m today
 > 12:34 elapsed
+
+It can also message you when Claude needs an answer or finishes a longer job.
 
 You can set it up entirely from an iPhone. Most Discord status tools need the Discord desktop app open on a computer. This one doesn't: it runs next to Claude Code and talks to Discord directly.
 
@@ -60,6 +62,25 @@ The installer shows a link and a code. Within 5 minutes, open the link on your p
 
 The card appears on your profile the next time Claude Code is working.
 
+## Get pinged when Claude needs you
+
+Optional. You get a Discord message when:
+
+- ✋ Claude asks for permission or has a question, and you haven't answered after 30 seconds
+- ✅ Claude finishes a job that took 5 minutes or more
+
+To turn it on:
+
+1. In Discord, use a server of your own with a private channel only you can see.
+2. Open the channel's settings, then **Integrations > Webhooks**, make a new webhook and copy its URL.
+3. In the `claude-discord-status` folder, run this with your URL:
+
+```bash
+node src/cli.mjs pings YOUR_WEBHOOK_URL
+```
+
+You'll get a test message. Keep the URL private, because anyone who has it can post in that channel. To turn pings off, run `node src/cli.mjs pings off`.
+
 ## If something goes wrong
 
 | Problem | What to do |
@@ -87,6 +108,7 @@ Run these in the `claude-discord-status` folder.
 | Command | What it does |
 |---|---|
 | `node src/cli.mjs status` | Shows whether Discord is linked and what Claude is doing |
+| `node src/cli.mjs pings YOUR_WEBHOOK_URL` | Turns on pings (`pings off` turns them off) |
 | `node src/cli.mjs unlink` | Takes the card down and disconnects Discord |
 | `./install.sh remove` | Stops it running in the background |
 | `sudo journalctl -u claude-discord-status` | Shows its log |
@@ -97,9 +119,12 @@ Without systemd, run `node src/cli.mjs link YOUR_APPLICATION_ID` once, then keep
 
 - **Words on the card:** edit `src/card.mjs`.
 - **Time before it hides:** the card goes away after 10 idle minutes. Set `IDLE_MINUTES` to change that.
+- **Pings for shorter or longer jobs:** a job counts as long after 5 minutes. Set `PING_MINUTES` to change that.
+- **When a new day starts:** the streak uses the server's time zone. Set `TZ`, for example `TZ=Europe/London`, to use yours.
+- **Pings from your own bot:** set `PING_FILE` to a file path. The latest pings are written there as JSON for your bot to send.
 - **Picture:** set `CARD_IMAGE` to an `https://` image address. Otherwise it uses [icon.png](icon.png).
 
-Restart it afterwards with `sudo systemctl restart claude-discord-status`. To set the two options, use `sudo systemctl edit claude-discord-status` and add, for example:
+Restart it afterwards with `sudo systemctl restart claude-discord-status`. To set these options, use `sudo systemctl edit claude-discord-status` and add, for example:
 
 ```ini
 [Service]
@@ -108,7 +133,11 @@ Environment=IDLE_MINUTES=5
 
 ## Privacy
 
-Discord gets the model name, whether Claude is working, how many sessions are busy, and the start time. Your prompts, code, file names and project names are never sent.
+The card sends Discord the model name, whether Claude is working, how many sessions are busy, the start time, your streak and how long Claude has worked today. Your prompts, code, file names and folders are never sent.
+
+Pings also include the session's name, such as "Fix the menu", so you know which one needs you. They only go to the channel you choose.
+
+The first time it runs, it reads the times in your saved Claude Code sessions to work out your streak. Only the total for each day is kept.
 
 Your Discord sign-in is stored on your own server in `~/.config/claude-discord-status`, readable only by you. Discord's approve screen also mentions your friends list, because the permission for setting a status includes it. This project doesn't use it.
 

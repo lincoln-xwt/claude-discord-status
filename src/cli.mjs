@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-import { claudeActivity } from "./claude.mjs";
+import { claudeActivity, readSessions } from "./claude.mjs";
+import { duration } from "./card.mjs";
 import { discordClient } from "./discord.mjs";
+import { createHistory, pastDays } from "./history.mjs";
+import { createPings, fileSender, sendWebhook, WEBHOOK } from "./pings.mjs";
 import { fileStore } from "./store.mjs";
 import { createUpdater } from "./updater.mjs";
 
@@ -9,7 +12,8 @@ const SHARED_APP_ID = "";
 const EVERY_MS = 5_000;
 const discord = discordClient(), store = fileStore();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const idleMs = (Number(process.env.IDLE_MINUTES) || 10) * 60_000;
+const minutes = (name, normal) => (Number(process.env[name]) || normal) * 60_000;
+const idleMs = minutes("IDLE_MINUTES", 10);
 
 async function link(appId = process.env.DISCORD_APP_ID || SHARED_APP_ID) {
   if (!/^\d{15,25}$/.test(appId)) throw new Error("Give the Application ID from the Discord Developer Portal: node src/cli.mjs link 123456789012345678");
@@ -49,29 +53,64 @@ async function unlink() {
   catch { console.log("Removed from this machine, but Discord didn't confirm. Also remove it in Discord: Settings > Authorized Apps."); }
 }
 
+async function pings(target) {
+  if (target === "off") { store.remove("pings"); return console.log("Pings are off."); }
+  if (!WEBHOOK.test(target || "")) throw new Error("Give a Discord webhook address, or off: node src/cli.mjs pings https://discord.com/api/webhooks/...");
+  const auth = store.load("auth");
+  const userId = auth ? await discord.me(auth.accessToken).then((me) => me?.user?.id, () => null) : null;
+  const settings = { webhook: target, userId };
+  await sendWebhook(settings, "👋 Pings are on. You'll hear from me when Claude needs you or finishes a longer job.");
+  store.save("pings", settings);
+  console.log("Pings are on. Check Discord for a test message.");
+}
+
 async function run() {
-  const updater = createUpdater({ discord, store, activity: (now) => claudeActivity({ idleMs, now }) });
+  const history = createHistory(store);
+  const toFile = process.env.PING_FILE && fileSender(process.env.PING_FILE);
+  const ping = createPings({
+    longMs: minutes("PING_MINUTES", 5),
+    send: async (text, now) => {
+      if (toFile) await toFile(text, now);
+      const settings = store.load("pings");
+      if (settings) await sendWebhook(settings, text);
+    },
+  });
+  let sessions = [];
+  const updater = createUpdater({
+    discord, store,
+    activity: (now) => { const a = claudeActivity({ sessions, idleMs, now }); return a && { ...a, ...history.stats(now) }; },
+  });
+  if (history.isNew()) pastDays().then((days) => history.merge(days)).catch((e) => console.error(e.message));
+
   let stopping = false, wake = () => {};
   for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => { stopping = true; wake(); });
   while (!stopping) {
-    try { await updater.tick(); } catch (e) { console.error(e.message); }
+    try {
+      const now = Date.now();
+      sessions = readSessions();
+      history.tick(now, sessions.some((s) => s.state === "working"));
+      await Promise.all([ping(sessions, now), updater.tick(now)]);
+    } catch (e) { console.error(e.message); }
     if (!stopping) await new Promise((r) => { wake = r; setTimeout(r, EVERY_MS); });
   }
+  history.flush();
   await updater.stop();
   process.exit(0);
 }
 
 function status() {
+  const { todayMs, streak } = createHistory(store).stats(Date.now()), a = claudeActivity({ idleMs });
   console.log("Discord:", store.load("auth") ? "linked" : "not linked");
   console.log("Card:   ", store.load("session") ? "showing" : "not showing");
-  const a = claudeActivity({ idleMs });
-  console.log("Claude: ", a ? `${a.working ? "working" : "idle"}, ${a.model}` : "not in use");
+  console.log("Claude: ", a ? `${a.state}, ${a.model}` : "not in use");
+  console.log("Today:  ", `${duration(todayMs)}, ${streak}-day streak`);
+  console.log("Pings:  ", store.load("pings") ? "on" : "no webhook set");
 }
 
 const [command, arg] = process.argv.slice(2);
-const commands = { link: () => link(arg), unlink, run, status };
+const commands = { link: () => link(arg), unlink, run, status, pings: () => pings(arg) };
 if (!commands[command]) {
-  console.log("Usage: node src/cli.mjs link [application id] | status | unlink | run");
+  console.log("Usage: node src/cli.mjs link [application id] | status | pings <webhook address | off> | unlink | run");
   process.exit(command ? 1 : 0);
 }
 try { await commands[command](); } catch (e) { console.error(e.message); process.exit(1); }

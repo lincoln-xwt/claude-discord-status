@@ -24,7 +24,7 @@ function setup({ auth = { appId: "1", accessToken: "a1", refreshToken: "r1", exp
     hide: step("hide", () => null),
     refresh: step("refresh", () => ({ accessToken: "a2", refreshToken: "r2", expiresAt: T0 + 14 * 24 * 60 * MIN })),
   };
-  const now = { activity: { working: true, busy: 1, model: "Opus 5.6" } };
+  const now = { activity: { state: "working", busy: 1, model: "Opus 5.6" } };
   const updater = createUpdater({ discord, store, activity: () => now.activity, log: () => {} });
   return { files, calls, fail, now, updater, names: () => calls.map((c) => c[0]) };
 }
@@ -45,7 +45,7 @@ test("shows once, then takes the card down when Claude stops", async () => {
 test("changes wait 15 seconds and reuse the same card and timer", async () => {
   const s = setup();
   await s.updater.tick(T0);
-  s.now.activity = { working: false, busy: 0, model: "Opus 5.6" };
+  s.now.activity = { state: "idle", busy: 0, model: "Opus 5.6" };
   await s.updater.tick(T0 + 5_000);
   assert.equal(s.calls.length, 1);
   await s.updater.tick(T0 + 15_000);
@@ -56,7 +56,7 @@ test("changes wait 15 seconds and reuse the same card and timer", async () => {
 
 test("an unchanged card is resent before Discord drops it", async () => {
   const s = setup();
-  s.now.activity = { working: false, busy: 0, model: "Opus 5.6" };
+  s.now.activity = { state: "idle", busy: 0, model: "Opus 5.6" };
   await s.updater.tick(T0);
   await s.updater.tick(T0 + 9 * MIN);
   assert.equal(s.calls.length, 1);

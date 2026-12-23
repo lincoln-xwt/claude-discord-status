@@ -24,13 +24,28 @@ test("model names", () => {
 
 test("sees a working session, and nothing private reaches the card", () => {
   const a = claudeActivity({ dir: claudeDir({ status: "busy" }) });
-  assert.deepEqual(a, { working: true, busy: 1, model: "Opus 5.6" });
+  assert.deepEqual(a, { state: "working", busy: 1, model: "Opus 5.6" });
   assert.doesNotMatch(JSON.stringify(buildCard(a, { appId: "1", since: Date.now() })), /secret/);
 });
 
 test("hides after the idle time, and for closed sessions", () => {
   const now = Date.now();
-  assert.equal(claudeActivity({ now, dir: claudeDir({ status: "idle", statusUpdatedAt: now - 5 * 60_000 }) }).working, false);
+  assert.equal(claudeActivity({ now, dir: claudeDir({ status: "idle", statusUpdatedAt: now - 5 * 60_000 }) }).state, "idle");
   assert.equal(claudeActivity({ now, dir: claudeDir({ status: "idle", statusUpdatedAt: now - 11 * 60_000 }) }), null);
   assert.equal(claudeActivity({ dir: claudeDir({ status: "busy", pid: 2 ** 30 }) }), null);
+});
+
+test("waiting for you isn't working, and a busy session comes first", () => {
+  const now = Date.now(), s = (state, promptedAt) => ({ id: state, state, since: now, promptedAt });
+  assert.equal(claudeActivity({ now, dir: claudeDir({ status: "waiting", statusUpdatedAt: now }) }).state, "waiting");
+  const a = claudeActivity({ now, dir: "/none", sessions: [s("waiting", 9), s("working", 1), s("idle", 10)] });
+  assert.deepEqual([a.state, a.busy], ["working", 1]);
+});
+
+test("the card shows the streak and today's time", () => {
+  const card = (x) => buildCard({ state: "working", busy: 1, model: "Opus 5.6", ...x }, { appId: "1", since: 0, now: 0 });
+  assert.equal(card({}).details, "⚡ Cooking… with Opus 5.6");
+  assert.equal("state" in card({}), false);
+  assert.equal(card({ streak: 3, todayMs: 130 * 60_000 }).state, "🔥 3-day streak · 2h 10m today");
+  assert.equal(card({ streak: 1, todayMs: 45 * 60_000 }).state, "45m today");
 });

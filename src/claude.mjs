@@ -1,6 +1,6 @@
 // Works out what Claude Code is doing on this machine from its own session files.
-// Only the model name, working/idle and how many sessions are busy are used:
-// never prompts, file names, folders or session names.
+// Prompts, replies, file names and folders are never used. Session names are only
+// used in your own pings (pings.mjs), never on the card.
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -47,14 +47,29 @@ function lastModel(dir, id) {
   return null;
 }
 
-// null when Claude Code isn't in use.
-export function claudeActivity({ dir = process.env.CLAUDE_DIR || path.join(os.homedir(), ".claude"), idleMs = 10 * 60_000, now = Date.now() } = {}) {
-  const live = list(path.join(dir, "sessions")).filter((f) => /^\d+\.json$/.test(f))
+const claudeDir = () => process.env.CLAUDE_DIR || path.join(os.homedir(), ".claude");
+const STATES = { idle: "idle", waiting: "waiting" }; // anything else means it's working
+
+// Every open session: is it working, waiting for your answer, or idle, and since when.
+export function readSessions(dir = claudeDir()) {
+  return list(path.join(dir, "sessions")).filter((f) => /^\d+\.json$/.test(f))
     .map((f) => readJson(path.join(dir, "sessions", f)))
     .filter((s) => s?.status && alive(s))
-    .map((s) => ({ ...s, working: s.status !== "idle" }))
-    .filter((s) => s.working || now - (s.statusUpdatedAt || 0) < idleMs)
-    .sort((a, b) => b.working - a.working || (b.promptedAt || b.startedAt || 0) - (a.promptedAt || a.startedAt || 0));
+    .map((s) => ({
+      id: s.sessionId,
+      state: STATES[s.status] || "working",
+      since: s.statusUpdatedAt || 0,
+      promptedAt: s.promptedAt || s.startedAt || 0,
+      waitingFor: s.waitingFor,
+      name: s.nameSource === "derived" ? null : s.name, // "derived" is just the folder and a number
+    }));
+}
+
+// What the card shows. null when Claude Code isn't in use.
+export function claudeActivity({ dir = claudeDir(), sessions = readSessions(dir), idleMs = 10 * 60_000, now = Date.now() } = {}) {
+  const rank = { working: 2, waiting: 1, idle: 0 };
+  const live = sessions.filter((s) => s.state === "working" || now - s.since < idleMs)
+    .sort((a, b) => rank[b.state] - rank[a.state] || b.promptedAt - a.promptedAt);
   if (!live.length) return null;
-  return { working: live[0].working, busy: live.filter((s) => s.working).length, model: modelName(lastModel(dir, live[0].sessionId)) };
+  return { state: live[0].state, busy: live.filter((s) => s.state === "working").length, model: modelName(lastModel(dir, live[0].id)) };
 }
