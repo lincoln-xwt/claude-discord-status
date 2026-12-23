@@ -22,6 +22,7 @@ command -v systemctl >/dev/null || { echo "This installer needs Linux with syste
 dir=$(cd "$(dirname "$0")" && pwd)
 node=$(command -v node) || { echo "Node.js 22 or newer is needed." >&2; exit 1; }
 "$node" -e 'process.exit(parseInt(process.versions.node) < 22 ? 1 : 0)' || { echo "Node.js 22 or newer is needed; this is $("$node" -v)." >&2; exit 1; }
+(cd "$dir" && npm ci --omit=dev --no-fund --no-audit --loglevel=error) || echo "Couldn't install the part that draws Claude Wrapped. Everything else will work." >&2
 config=$HOME/.config/$name
 mkdir -p -m 700 "$config"
 
@@ -46,7 +47,7 @@ ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths="$config"
 PrivateTmp=true
-MemoryMax=150M
+MemoryMax=400M
 
 [Install]
 WantedBy=multi-user.target

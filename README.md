@@ -7,7 +7,9 @@ Shows on **your own Discord profile** when you're coding with Claude Code:
 > 🔥 3-day streak · 2h 10m today
 > 12:34 elapsed
 
-It can also message you when Claude needs an answer or finishes a longer job.
+It can also message you when Claude needs an answer or finishes a longer job, and send you **Claude Wrapped**, a picture of your week to share:
+
+<img src="docs/wrapped-example.png" width="320" alt="Claude Wrapped example: a bar for each day of the week shows when Claude was working, with the longest run in yellow">
 
 You can set it up entirely from an iPhone. Most Discord status tools need the Discord desktop app open on a computer. This one doesn't: it runs next to Claude Code and talks to Discord directly.
 
@@ -81,6 +83,20 @@ node src/cli.mjs pings YOUR_WEBHOOK_URL
 
 You'll get a test message. Keep the URL private, because anyone who has it can post in that channel. To turn pings off, run `node src/cli.mjs pings off`.
 
+## Claude Wrapped
+
+If pings are on, you get a picture of last week every Monday, and of last month on the 1st, after 9am. To get one now:
+
+```bash
+node src/cli.mjs wrapped week --send
+```
+
+Use `month` instead of `week` for the last 30 days. Without `--send`, the picture is saved in the current folder instead.
+
+It shows when Claude worked, your longest run, busiest day, favourite model and how many things you asked for. It never shows what you worked on, but it does show the times of day you were busy, so check you're happy with that before you share it.
+
+Claude Code deletes old sessions, after 30 days unless you've changed that, so older days can't be included.
+
 ## If something goes wrong
 
 | Problem | What to do |
@@ -109,6 +125,7 @@ Run these in the `claude-discord-status` folder.
 |---|---|
 | `node src/cli.mjs status` | Shows whether Discord is linked and what Claude is doing |
 | `node src/cli.mjs pings YOUR_WEBHOOK_URL` | Turns on pings (`pings off` turns them off) |
+| `node src/cli.mjs wrapped week --send` | Sends you a picture of your last 7 days (or `month`) |
 | `node src/cli.mjs unlink` | Takes the card down and disconnects Discord |
 | `./install.sh remove` | Stops it running in the background |
 | `sudo journalctl -u claude-discord-status` | Shows its log |
@@ -121,7 +138,7 @@ Without systemd, run `node src/cli.mjs link YOUR_APPLICATION_ID` once, then keep
 - **Time before it hides:** the card goes away after 10 idle minutes. Set `IDLE_MINUTES` to change that.
 - **Pings for shorter or longer jobs:** a job counts as long after 5 minutes. Set `PING_MINUTES` to change that.
 - **When a new day starts:** the streak uses the server's time zone. Set `TZ`, for example `TZ=Europe/London`, to use yours.
-- **Pings from your own bot:** set `PING_FILE` to a file path. The latest pings are written there as JSON for your bot to send.
+- **Pings from your own bot:** set `PING_FILE` to a file path. The latest pings are written there as JSON for your bot to send, with any picture saved next to it.
 - **Picture:** set `CARD_IMAGE` to an `https://` image address. Otherwise it uses [icon.png](icon.png).
 
 Restart it afterwards with `sudo systemctl restart claude-discord-status`. To set these options, use `sudo systemctl edit claude-discord-status` and add, for example:

@@ -1,5 +1,6 @@
 // Messages you when Claude needs an answer, or when a longer job is done.
 import fs from "node:fs";
+import path from "node:path";
 import { duration } from "./card.mjs";
 
 const SETTLE_MS = 30_000; // no ping if you answer, or Claude carries on, within this time
@@ -36,22 +37,30 @@ export function createPings({ send, longMs = 5 * 60_000, log = console.log }) {
   };
 }
 
-export async function sendWebhook({ webhook, userId }, text, fetch = globalThis.fetch) {
-  const res = await fetch(webhook, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "Claude Code", content: userId ? `<@${userId}> ${text}` : text, allowed_mentions: { users: userId ? [userId] : [] } }),
-    signal: AbortSignal.timeout(10_000),
-  });
+export async function sendWebhook({ webhook, userId }, text, { picture, fetch = globalThis.fetch } = {}) {
+  const message = JSON.stringify({ username: "Claude Code", content: userId ? `<@${userId}> ${text}` : text, allowed_mentions: { users: userId ? [userId] : [] } });
+  let body = message, headers = { "Content-Type": "application/json" };
+  if (picture) {
+    body = new FormData();
+    body.set("payload_json", message);
+    body.set("files[0]", new Blob([picture], { type: "image/png" }), "claude-wrapped.png");
+    headers = {};
+  }
+  const res = await fetch(webhook, { method: "POST", headers, body, signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`Discord answered ${res.status}`);
 }
 
 // For people with their own bot: keeps the latest pings in a file for the bot to deliver.
+// A picture is saved next to it, with its file name in "picture".
 export function fileSender(file) {
-  let recent = [];
-  return async (text, now) => {
-    recent = [...recent, { id: (recent.at(-1)?.id ?? now) + 1, at: now, text }].slice(-10);
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(recent), { mode: 0o640 });
-    fs.renameSync(`${file}.tmp`, file);
+  const write = (name, data) => { fs.writeFileSync(`${name}.tmp`, data, { mode: 0o640 }); fs.renameSync(`${name}.tmp`, name); };
+  return async (text, now, picture) => {
+    let recent = [];
+    try { recent = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* none yet */ }
+    const id = Math.max(now, (recent.at(-1)?.id ?? 0) + 1), name = picture && `wrapped-${id}.png`;
+    if (picture) write(path.join(path.dirname(file), name), picture);
+    const all = [...recent, { id, at: now, text, ...(name ? { picture: name } : {}) }];
+    for (const old of all.slice(0, -10)) if (old.picture) fs.rmSync(path.join(path.dirname(file), path.basename(old.picture)), { force: true });
+    write(file, JSON.stringify(all.slice(-10)));
   };
 }

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPings, sendWebhook, WEBHOOK } from "../src/pings.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createPings, fileSender, sendWebhook, WEBHOOK } from "../src/pings.mjs";
 
 const MIN = 60_000, T = 1_800_000_000_000;
 function setup(fail = 0) {
@@ -57,9 +60,29 @@ test("tries again if Discord fails, but not forever", async () => {
 
 test("webhook messages mention only you", async () => {
   let body;
-  await sendWebhook({ webhook: "x", userId: "7" }, "hi @everyone", async (_u, o) => { body = JSON.parse(o.body); return { ok: true }; });
+  await sendWebhook({ webhook: "x", userId: "7" }, "hi @everyone", { fetch: async (_u, o) => { body = JSON.parse(o.body); return { ok: true }; } });
   assert.equal(body.content, "<@7> hi @everyone");
   assert.deepEqual(body.allowed_mentions, { users: ["7"] });
   assert.match("https://discord.com/api/webhooks/123/ab-C_1", WEBHOOK);
   assert.doesNotMatch("https://evil.com/?https://discord.com/api/webhooks/123/abc", WEBHOOK);
+});
+
+test("a picture is attached to the webhook message", async () => {
+  let body;
+  await sendWebhook({ webhook: "x" }, "hi", { picture: Buffer.from("png"), fetch: async (_u, o) => { body = o.body; return { ok: true }; } });
+  assert.equal(JSON.parse(body.get("payload_json")).content, "hi");
+  assert.equal(await body.get("files[0]").text(), "png");
+});
+
+test("the file for your own bot keeps ten pings, in order", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pings-test-")), file = path.join(dir, "pings.json");
+  await fileSender(file)("first", 5, Buffer.from("png"));
+  const send = fileSender(file); // as after a restart
+  await send("second", 5);
+  let all = JSON.parse(fs.readFileSync(file));
+  assert.deepEqual(all.map((p) => [p.id, p.text]), [[5, "first"], [6, "second"]]);
+  assert.equal(fs.readFileSync(path.join(dir, all[0].picture), "utf8"), "png");
+  for (let i = 0; i < 9; i++) await send(`n${i}`, 100 + i);
+  assert.equal(JSON.parse(fs.readFileSync(file)).length, 10);
+  assert.deepEqual(fs.readdirSync(dir), ["pings.json"]);
 });
